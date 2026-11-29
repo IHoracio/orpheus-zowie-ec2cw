@@ -74,6 +74,22 @@ cargo run -- diagnose
 cargo run -- diagnose --json
 ```
 
+On Windows, estimate the ZOWIE EC-CW receiver's motion report rate with:
+
+```powershell
+cargo run -- measure-zowie
+```
+
+Click the measurement window and move the ZOWIE steadily until it closes. Use `--wired` for the wired mouse or `--json` for machine-readable results. This is a passive measurement of reports delivered to Windows. Automatic switching for this model is pending a verified device command; see [the ZOWIE EC-CW investigation](docs/zowie-ec-cw.md).
+
+To preview automatic game detection and polling-rate targets for the EC-CW:
+
+```powershell
+cargo run -- watch-zowie
+```
+
+The watcher needs no per-game rules. It selects 1000 Hz for a recognized foreground game and 125 Hz otherwise. Use `--once` for a single status check. This preview reports the target as pending because EC-CW rate control is unavailable.
+
 Set the first supported device to a rate:
 
 ```powershell

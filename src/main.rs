@@ -13,6 +13,13 @@ use orpheus::{
 };
 use serde::Serialize;
 
+#[cfg(windows)]
+mod game_detection;
+#[cfg(windows)]
+mod zowie_rate;
+#[cfg(windows)]
+mod zowie_watch;
+
 #[derive(Debug, Parser)]
 #[command(name = "orpheus")]
 #[command(about = "Monitor and switch mouse polling rates")]
@@ -45,6 +52,23 @@ enum Command {
         /// Emit machine-readable JSON.
         #[arg(long)]
         json: bool,
+    },
+    /// Estimate the motion report rate delivered to Windows by a ZOWIE EC-CW.
+    #[cfg(windows)]
+    MeasureZowie {
+        /// Measure via USB cable (04a5:8005) instead of the receiver (04a5:8006).
+        #[arg(long)]
+        wired: bool,
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Detect foreground games and report automatic polling-rate targets for the ZOWIE EC-CW.
+    #[cfg(windows)]
+    WatchZowie {
+        /// Report the current state and exit.
+        #[arg(long)]
+        once: bool,
     },
     /// Set the first supported device to a polling rate, e.g. 1000 or 8k.
     Set { rate: String },
@@ -105,6 +129,26 @@ fn main() -> Result<()> {
         Command::Tui => run_tui(),
         Command::List { json } => list_devices(json),
         Command::Diagnose { json } => diagnose_devices(json),
+        #[cfg(windows)]
+        Command::MeasureZowie { wired, json } => {
+            let result = zowie_rate::measure(wired)?;
+            if json {
+                write_json(&result)?;
+            } else {
+                println!(
+                    "ZOWIE EC-CW {:04x}:{:04x}: {:.1} Hz estimated motion report rate in Windows \
+                     ({:.3} ms median interval, {} motion reports)",
+                    result.vid,
+                    result.pid,
+                    result.estimated_motion_hz,
+                    result.median_interval_ms,
+                    result.motion_reports,
+                );
+            }
+            Ok(())
+        }
+        #[cfg(windows)]
+        Command::WatchZowie { once } => zowie_watch::run(once),
         Command::Set { rate } => set_rate(&rate),
         Command::Dpi { value, interface } => set_dpi(value, interface),
         Command::Report8 {
