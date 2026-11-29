@@ -51,4 +51,7 @@ The watcher selects 1000 Hz when it detects a foreground game and 125 Hz otherwi
 
 ## What would enable switching
 
-Adding an EC-CW control adapter requires a reproducible operation for `04a5:8006` that changes the setting on the mouse, confirmation of what the operation changes and whether it writes persistent memory, and a verified `125 → 1000 → 125` cycle before enabling automatic writes. Keep the measured Windows cadence distinct from any device readback and from the radio cadence.
+1. Establish a reproducible rate control operation for the exact wireless receiver (`04A5:8006`, `0x0101`, `MI_01`) from documentation, trace, or equivalent evidence. Determine what changes on the mouse, how to confirm it, and whether it writes persistent memory.
+2. Validate the operation on the wireless unit with fixed targets. Confirm the setting on the mouse and use foreground Raw Input as a cross-check against the physical-button baseline. Report USB timing, Windows motion cadence, and any separate radio evidence as distinct observations.
+3. Bind the verified operation to the receiver identified by `watch-zowie`. Keep the target pending if the intended receiver cannot be identified or the device change cannot be confirmed. Keep per-game TOML rules out of this mode.
+4. Validate the automatic cycle on the wireless EC2-CW: start with no game in focus (**125 Hz**), bring an automatically recognized game to the foreground (**1000 Hz**), then switch away or close it (**125 Hz**). No mouse-button presses should be needed for those transitions. Confirm the device setting without opening `measure-zowie` during the foreground-game step, because opening its window would trigger the return to 125 Hz.

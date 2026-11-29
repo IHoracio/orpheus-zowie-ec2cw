@@ -2,6 +2,23 @@
 
 A small Windows-focused mouse polling-rate monitor and switcher.
 
+## Goal of this fork: automatic switching for the ZOWIE EC2-CW
+
+On Windows 11, Orpheus should change the **BenQ ZOWIE EC2-CW's own polling rate** over its Enhanced Wireless Receiver (ER-80). The target unit's receiver enumerates as USB `04A5:8006`, revision `0x0101`.
+
+| Activity | Polling rate to apply |
+| --- | ---: |
+| A game is detected in the foreground | **1000 Hz** |
+| No game is in the foreground, including after switching away from or closing a game | **125 Hz** |
+
+Detection must work without configuring individual games or executables. Success means changing the setting on the wireless mouse itself. A different USB polling interval, filtered input in Windows, or a displayed target alone does not meet the goal.
+
+**Current status:** `watch-zowie` detects foreground games, selects the target rate, and identifies the receiver. It reports the target as pending: reading and changing the EC2-CW's configured rate over this receiver has not been verified. `measure-zowie` can measure the movement reports received by Windows for comparison.
+
+See [AGENTS.md](AGENTS.md) for the development handoff and [the EC2-CW investigation](docs/zowie-ec-cw.md) for hardware evidence and acceptance criteria.
+
+## Orpheus overview
+
 The current app is a Rust CLI/TUI/GUI. It reads the mouse's configured polling rate through HID feature/input reports, reads battery telemetry where the vendor protocol exposes it, can set a target rate, and can watch running processes to apply app-specific rate rules.
 
 ## Status
