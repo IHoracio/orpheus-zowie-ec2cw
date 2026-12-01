@@ -17,7 +17,7 @@ Read [the EC2-CW investigation](docs/zowie-ec-cw.md) before looking for the prot
 | Code | Current behavior |
 | --- | --- |
 | [`src/game_detection.rs`](src/game_detection.rs) | Classifies the foreground executable using Windows Game Bar, Steam, Epic, or the exclusive fullscreen Direct3D signal. |
-| [`src/zowie_watch.rs`](src/zowie_watch.rs) | Selects 125 or 1000 Hz and identifies the receiver. `cargo run -- watch-zowie --once` reports the pending target without sending HID reports. |
+| [`src/zowie_watch.rs`](src/zowie_watch.rs), [`src/zowie_notification.rs`](src/zowie_notification.rs) | Remind the user to select 1000 Hz when a game is detected and 125 Hz when the last detected game closes. After detection, tracked game processes stay active across focus changes. `cargo run -- watch-zowie --once` checks foreground status without showing a notification. Neither mode sends HID reports. |
 | [`src/zowie_rate.rs`](src/zowie_rate.rs) | `cargo run -- measure-zowie` estimates the movement-report cadence delivered to a foreground window via Raw Input. |
 | [`src/hid_device.rs`](src/hid_device.rs), [`src/protocols.rs`](src/protocols.rs) | Existing HID transport and per-vendor adapters to reuse where appropriate. There is no verified EC2-CW rate setter in these paths. |
 

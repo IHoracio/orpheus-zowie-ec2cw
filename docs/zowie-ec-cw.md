@@ -47,7 +47,7 @@ These findings describe the updater's code. The [published EC-CW reverse enginee
 
 `cargo run -- watch-zowie` checks the foreground window once per second. It matches the executable against Windows Game Bar's recorded paths, the running Steam app's installation manifest, and Epic's installed game manifests. If none match, it also checks Windows' exclusive fullscreen Direct3D signal and the foreground window's bounds. A windowed game without any of these signals is not detected yet.
 
-The watcher selects 1000 Hz when it detects a foreground game and 125 Hz otherwise. It looks for the specific `04a5:8006` USB control collection and reports any target as pending. Use `--once` for a single status check. The watcher does not send HID reports.
+The current manual workflow uses Windows notifications. On the first detected game it reminds the user to select 1000 Hz using the button on the underside of the mouse. It retains detected game processes across focus changes and reminds the user to return to 125 Hz after the last one exits. The watcher requires a uniquely identified `04a5:8006` receiver before showing a reminder. It also prints reminders to the terminal. `--once` checks the current foreground state without showing a notification. The watcher does not send HID reports.
 
 ## What would enable switching
 

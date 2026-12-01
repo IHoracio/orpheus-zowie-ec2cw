@@ -9,10 +9,11 @@ use std::{
 use serde::Deserialize;
 use windows_registry::CURRENT_USER;
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, HWND, RECT},
+    Foundation::{CloseHandle, HANDLE, HWND, RECT, STILL_ACTIVE, WAIT_OBJECT_0, WAIT_TIMEOUT},
     Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow},
     System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        QueryFullProcessImageNameW, WaitForSingleObject,
     },
     UI::{
         Shell::{QUNS_NOT_PRESENT, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState},
@@ -47,6 +48,60 @@ impl fmt::Display for GameSource {
 pub(crate) struct ForegroundGame {
     pub executable: PathBuf,
     pub source: GameSource,
+    pub process: GameProcess,
+}
+
+pub(crate) struct GameProcess {
+    pub pid: u32,
+    handle: HANDLE,
+}
+
+impl GameProcess {
+    pub fn open(pid: u32) -> Option<Self> {
+        let mut handle = unsafe {
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                0,
+                pid,
+            )
+        };
+        if handle.is_null() {
+            // Some games allow the query but not a synchronization handle.
+            handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        }
+        (!handle.is_null()).then(|| Self { pid, handle })
+    }
+
+    pub fn is_running(&self) -> bool {
+        match unsafe { WaitForSingleObject(self.handle, 0) } {
+            WAIT_OBJECT_0 => false,
+            WAIT_TIMEOUT => true,
+            _ => {
+                let mut exit_code = 0;
+                let queried = unsafe { GetExitCodeProcess(self.handle, &mut exit_code) } != 0;
+                !queried || exit_code == STILL_ACTIVE as u32
+            }
+        }
+    }
+
+    fn executable(&self) -> Option<PathBuf> {
+        let mut image = vec![0; 32_768];
+        let mut chars = image.len() as u32;
+        let read =
+            unsafe { QueryFullProcessImageNameW(self.handle, 0, image.as_mut_ptr(), &mut chars) };
+        if read == 0 {
+            return None;
+        }
+        Some(PathBuf::from(std::ffi::OsString::from_wide(
+            &image[..chars as usize],
+        )))
+    }
+}
+
+impl Drop for GameProcess {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.handle) };
+    }
 }
 
 pub(crate) struct GameDetector {
@@ -69,7 +124,8 @@ impl GameDetector {
         }
 
         let window = unsafe { GetForegroundWindow() };
-        let executable = window_executable(window)?;
+        let process = window_process(window)?;
+        let executable = process.executable()?;
         let mut shell_state = 0;
         let shell_query_succeeded = unsafe { SHQueryUserNotificationState(&mut shell_state) } >= 0;
         if shell_query_succeeded && shell_state == QUNS_NOT_PRESENT {
@@ -84,8 +140,11 @@ impl GameDetector {
             .source(&executable, steam_running_app(), exclusive_direct3d)?;
 
         // Discard this sample if focus changed while we looked up the process.
-        (unsafe { GetForegroundWindow() } == window)
-            .then_some(ForegroundGame { executable, source })
+        (unsafe { GetForegroundWindow() } == window).then_some(ForegroundGame {
+            executable,
+            source,
+            process,
+        })
     }
 }
 
@@ -126,7 +185,7 @@ impl GameCatalog {
     }
 }
 
-fn window_executable(window: HWND) -> Option<PathBuf> {
+fn window_process(window: HWND) -> Option<GameProcess> {
     if window.is_null() {
         return None;
     }
@@ -135,20 +194,7 @@ fn window_executable(window: HWND) -> Option<PathBuf> {
     if pid == 0 {
         return None;
     }
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
-    if process.is_null() {
-        return None;
-    }
-    let mut image = vec![0; 32_768];
-    let mut chars = image.len() as u32;
-    let read = unsafe { QueryFullProcessImageNameW(process, 0, image.as_mut_ptr(), &mut chars) };
-    unsafe { CloseHandle(process) };
-    if read == 0 {
-        return None;
-    }
-    Some(PathBuf::from(std::ffi::OsString::from_wide(
-        &image[..chars as usize],
-    )))
+    GameProcess::open(pid)
 }
 
 fn covers_monitor(window: HWND) -> bool {

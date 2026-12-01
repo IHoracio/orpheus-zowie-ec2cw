@@ -16,6 +16,8 @@ use serde::Serialize;
 #[cfg(windows)]
 mod game_detection;
 #[cfg(windows)]
+mod zowie_notification;
+#[cfg(windows)]
 mod zowie_rate;
 #[cfg(windows)]
 mod zowie_watch;
@@ -63,10 +65,10 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Detect foreground games and report automatic polling-rate targets for the ZOWIE EC-CW.
+    /// Remind you to change the ZOWIE EC-CW polling rate when a game starts or closes.
     #[cfg(windows)]
     WatchZowie {
-        /// Report the current state and exit.
+        /// Report the current foreground-game status without showing a notification.
         #[arg(long)]
         once: bool,
     },

@@ -13,7 +13,7 @@ On Windows 11, Orpheus should change the **BenQ ZOWIE EC2-CW's own polling rate*
 
 Detection must work without configuring individual games or executables. Success means changing the setting on the wireless mouse itself. A different USB polling interval, filtered input in Windows, or a displayed target alone does not meet the goal.
 
-**Current status:** `watch-zowie` detects foreground games, selects the target rate, and identifies the receiver. It reports the target as pending: reading and changing the EC2-CW's configured rate over this receiver has not been verified. `measure-zowie` can measure the movement reports received by Windows for comparison.
+**Current status:** `watch-zowie` detects games and shows Windows reminders to change the rate with the button on the mouse. Reading and changing the EC2-CW's configured rate over this receiver has not been verified. `measure-zowie` can measure the movement reports received by Windows for comparison.
 
 See [AGENTS.md](AGENTS.md) for the development handoff and [the EC2-CW investigation](docs/zowie-ec-cw.md) for hardware evidence and acceptance criteria.
 
@@ -99,13 +99,15 @@ cargo run -- measure-zowie
 
 Click the measurement window and move the ZOWIE steadily until it closes. Use `--wired` for the wired mouse or `--json` for machine-readable results. This is a passive measurement of reports delivered to Windows. Automatic switching for this model is pending a verified device command; see [the ZOWIE EC-CW investigation](docs/zowie-ec-cw.md).
 
-To preview automatic game detection and polling-rate targets for the EC-CW:
+To get manual polling-rate reminders for the EC-CW on Windows:
 
 ```powershell
 cargo run -- watch-zowie
 ```
 
-The watcher needs no per-game rules. It selects 1000 Hz for a recognized foreground game and 125 Hz otherwise. Use `--once` for a single status check. This preview reports the target as pending because EC-CW rate control is unavailable.
+Connect the ER-80 receiver and leave the watcher running. It reminds you to select **1000 Hz** with the button underneath the mouse when it first detects a game in the foreground, and **125 Hz** after the last detected game closes. Alt+Tab alone does not trigger a reminder. No per-game rules are needed.
+
+The watcher mirrors each reminder in the terminal, so it is still visible there if Windows suppresses notification banners. Use `--once` for a single foreground status check without a notification, or `Ctrl+C` to stop a running watcher.
 
 Set the first supported device to a rate:
 
