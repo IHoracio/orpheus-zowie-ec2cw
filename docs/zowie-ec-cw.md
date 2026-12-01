@@ -1,6 +1,6 @@
 # ZOWIE EC-CW polling-rate investigation
 
-The target is to change the EC2-CW's wireless report-rate setting to 1000 Hz when a game is in the foreground in Windows 11 and return to 125 Hz otherwise, without per-game setup. No verified software command for the device operation was found.
+Orpheus provides manual reminders for the EC2-CW in Windows 11: **1000 Hz** when a game is detected in the foreground, and **125 Hz** when the last detected game closes. No verified software operation was found for reading or changing the configured report rate on the target wireless receiver.
 
 ## Evidence from the EC2-CW
 
@@ -42,16 +42,31 @@ These findings describe the updater's code. The [published EC-CW reverse enginee
 - The public EC2-CW support downloads returned only documents under “User Manual” in [the US](https://zowie.benq.com/en-us/support/products/mouse/ec2-cw/download.html), China, Taiwan, and Japan.
 - An [EC2-CW teardown](https://ggjpn.com/zowie-ec2-cw) identifies the mouse controller as a Nordic nRF52833. [Nordic's reference HID configurator](https://github.com/nrfconnect/sdk-nrf/blob/v2.1.0/scripts/hid_configurator/NrfHidDevice.py) exchanges 30-byte Feature reports. The EC-CW collections above have no Feature reports, so the reference tool cannot communicate with them as-is.
 - The [ER-80 FCC filing](https://fccid.io/JVPER-80) mentions a 2 Mbps radio data-rate option. That is the radio bit rate; the filing does not document a host command for changing the 125/500/1000 Hz motion-report setting.
+- BenQ's [EC-CW instructions](https://zowie.benq.eu/en-eu/support/faq/0223008.html) specify button 7 for cycling 125/500/1000 Hz. The [model FAQ](https://zowie.benq.eu/en-eu/support/products/mouse/ec2-cw/faq.html) directs users to the mouse's indicator for the current setting. This is the reference for manual confirmation. Windows HID enumeration can show that the ER-80 USB receiver is present. It cannot establish the setting on the paired mouse or even whether the mouse is powered on.
 
-## Automatic game detection
+## Manual monitor
 
-`cargo run -- watch-zowie` checks the foreground window once per second. It matches the executable against Windows Game Bar's recorded paths, the running Steam app's installation manifest, and Epic's installed game manifests. If none match, it also checks Windows' exclusive fullscreen Direct3D signal and the foreground window's bounds. A windowed game without any of these signals is not detected yet.
+See the [installation and test steps](../README.md#install-and-open-the-monitor). `watch-zowie` checks the foreground window about once a second. It matches the executable against Windows Game Bar's recorded paths, the running Steam app's installation manifest, and Epic's installed game manifests. If none match, it also checks Windows' exclusive fullscreen Direct3D signal and the foreground window's bounds. A windowed game without any of these signals may be missed.
 
-The current manual workflow uses Windows notifications. On the first detected game it reminds the user to select 1000 Hz using the button on the underside of the mouse. It retains detected game processes across focus changes and reminds the user to return to 125 Hz after the last one exits. The watcher requires a uniquely identified `04a5:8006` receiver before showing a reminder. It also prints reminders to the terminal. `--once` checks the current foreground state without showing a notification. The watcher does not send HID reports.
+Once a game is recognized, its process stays tracked across focus changes. The first detected game triggers the 1000 Hz reminder; the last detected game exiting triggers the 125 Hz reminder. Opening the app on the desktop shows the 125 Hz suggestion without a banner. Only a unique USB `04A5:8006` control collection (`MI_01` / `00ff:0001`) can activate a reminder. If the receiver is unavailable, the panel shows the latest suggestion as waiting. This path does not exchange HID reports.
+
+Only your manual confirmation of the LED can mark the suggested rate as already set. The monitor forgets that confirmation on app restart or when a scan can no longer identify the same unique receiver. Physical changes that leave the receiver enumerated are invisible to the app: if you change the rate, confirm it again or clear the previous confirmation. A request, a displayed reminder, the USB interval and Raw Input do not supply a confirmation.
+
+### Notification and sign-in design
+
+Legacy tray balloons offer little control over appearance. Native Windows toasts provide system styling and notification history, with app registration for an unpackaged desktop executable. The monitor uses a small Win32/GDI window instead: it shares Orpheus's dark palette and amber accent, takes no focus or mouse input, and closes after six seconds. It adds no extra renderer or dependencies. It checks Windows' [presentation and notification state](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shqueryusernotificationstate) before appearing. The current reminder stays in the panel and is marked in the tray even when the banner is suppressed, unavailable or timed out. The custom banner does not appear in Windows Notification Center.
+
+The sign-in option registers the installed `orpheus-zowie.exe --background` launcher in the current user's `Run` key under `Orpheus ZOWIE`. It opens the monitor in the tray (minimized if the tray is unavailable) without creating a console. The separate `RemindersEnabled` preference under `HKCU\Software\Orpheus\Zowie` only mutes reminders; the per-user sign-in entry and running monitor can be controlled independently.
+
+### Cleanup scope
+
+The manual monitor replaces the legacy balloon and console loop and reuses the existing Orpheus theme, tray and single-instance handling. It needs no game-rule file, device picker, battery/DPI controls or generic GUI settings file. Keep `measure-zowie` and this document for comparing the Windows cadence with the physical LED setting.
+
+If this fork becomes ZOWIE-only, the next cleanup is to move the general-purpose `gui`, `tui`, `set`, `dpi` and process-rule watcher into a separate build or branch. That would make `orpheus.example.toml`, the general GUI settings, and the `crossterm`, `ratatui` and `sysinfo` dependencies candidates for removal; it would also remove rate/DPI control and telemetry for other mice from a ZOWIE-only build. The current installer still exposes the general GUI separately. Spec Kit files are development tooling and are not installed with either app.
 
 ## What would enable switching
 
 1. Establish a reproducible rate control operation for the exact wireless receiver (`04A5:8006`, `0x0101`, `MI_01`) from documentation, trace, or equivalent evidence. Determine what changes on the mouse, how to confirm it, and whether it writes persistent memory.
 2. Validate the operation on the wireless unit with fixed targets. Confirm the setting on the mouse and use foreground Raw Input as a cross-check against the physical-button baseline. Report USB timing, Windows motion cadence, and any separate radio evidence as distinct observations.
 3. Bind the verified operation to the receiver identified by `watch-zowie`. Keep the target pending if the intended receiver cannot be identified or the device change cannot be confirmed. Keep per-game TOML rules out of this mode.
-4. Validate the automatic cycle on the wireless EC2-CW: start with no game in focus (**125 Hz**), bring an automatically recognized game to the foreground (**1000 Hz**), then switch away or close it (**125 Hz**). No mouse-button presses should be needed for those transitions. Confirm the device setting without opening `measure-zowie` during the foreground-game step, because opening its window would trigger the return to 125 Hz.
+4. Validate the automatic cycle on the wireless EC2-CW: start with no detected game (**125 Hz**), bring an automatically recognized game to the foreground (**1000 Hz**), then close the last detected game (**125 Hz**). No mouse-button presses should be needed for those hardware changes. Verify the configured setting separately from the Raw Input measurement, which needs its own foreground window.

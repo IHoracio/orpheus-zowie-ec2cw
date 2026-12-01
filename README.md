@@ -2,24 +2,35 @@
 
 A small Windows-focused mouse polling-rate monitor and switcher.
 
-## Goal of this fork: automatic switching for the ZOWIE EC2-CW
+## ZOWIE EC2-CW on Windows 11
 
-On Windows 11, Orpheus should change the **BenQ ZOWIE EC2-CW's own polling rate** over its Enhanced Wireless Receiver (ER-80). The target unit's receiver enumerates as USB `04A5:8006`, revision `0x0101`.
+Orpheus detects games and reminds you to change the polling rate **with the button underneath the mouse**. This monitor targets the **BenQ ZOWIE EC2-CW** through the ER-80 Enhanced Wireless Receiver (`04A5:8006`). It has no verified way to read or change the configured rate by software.
 
-| Activity | Polling rate to apply |
-| --- | ---: |
-| A game is detected in the foreground | **1000 Hz** |
-| No game is in the foreground, including after switching away from or closing a game | **125 Hz** |
+### Install and open the monitor
 
-Detection must work without configuring individual games or executables. Success means changing the setting on the wireless mouse itself. A different USB polling interval, filtered input in Windows, or a displayed target alone does not meet the goal.
+From the repository in PowerShell:
 
-**Current status:** `watch-zowie` detects games and shows Windows reminders to change the rate with the button on the mouse. Reading and changing the EC2-CW's configured rate over this receiver has not been verified. `measure-zowie` can measure the movement reports received by Windows for comparison.
+```powershell
+.\scripts\install-windows.ps1
+```
 
-See [AGENTS.md](AGENTS.md) for the development handoff and [the EC2-CW investigation](docs/zowie-ec-cw.md) for hardware evidence and acceptance criteria.
+The script builds and installs both executables under `%LOCALAPPDATA%\Programs\Orpheus` for the current user. Use `-NoBuild` if both release executables are already in `target\release`. Open **Orpheus - ZOWIE EC2-CW** in Start. The installed launcher opens the monitor without Cargo or a console. To test a development build, use `cargo run -- watch-zowie`; `watch-zowie --once` prints a foreground and receiver snapshot without starting the app.
 
-## Orpheus overview
+### Use and test the reminders
 
-The current app is a Rust CLI/TUI/GUI. It reads the mouse's configured polling rate through HID feature/input reports, reads battery telemetry where the vendor protocol exposes it, can set a target rate, and can watch running processes to apply app-specific rate rules.
+1. Connect the ER-80 and check that the panel says **Connected**. Look at the polling-rate LED on the underside of the mouse; when it shows 125 Hz, click **Confirm 125 Hz**. The panel distinguishes the suggested rate from your last manual confirmation.
+2. Bring a recognized game to the foreground. Expect a reminder for **1000 Hz**. Use the physical button and check the LED, then choose **Confirm 1000 Hz** in Orpheus. Alt+Tab leaves the game active; Orpheus suggests **125 Hz** after the last detected game process exits.
+3. If a banner times out or is unavailable (for example during exclusive fullscreen), open the panel from the notification area or the Start shortcut. The amber mark on the notification-area icon and the highlighted panel still show the pending reminder. When the tray is unavailable, the panel remains accessible from the taskbar.
+4. To check suppression, confirm **1000 Hz** before starting a game and check that the game is detected without a reminder. While the game is still running, set and confirm **125 Hz** and then exit the game; the return reminder is also skipped. Clearing the confirmation or disconnecting the receiver (as observed by the monitor) returns it to **Unknown**.
+5. In the installed panel, turn on **Start monitor at Windows sign-in** and sign out and back in to test it. Opening the shortcut again restores the existing monitor. **Show rate reminders** mutes or enables reminders while keeping detection active. Close the window to keep the monitor in the tray, or use **Quit monitor** (also available from the tray menu) to stop it. To prevent a future sign-in launch, turn off the sign-in option before quitting.
+
+Manual confirmation lasts for the current run while the same receiver remains uniquely identified. If you change the rate on the mouse without updating Orpheus, the old confirmation can suppress a reminder incorrectly. Check the LED and confirm the new rate, or use **Clear** if you are unsure or selected 500 Hz. Orpheus does not use a previous reminder or a Windows motion sample as confirmation.
+
+The detector uses Windows Game Bar, Steam, Epic and the Windows exclusive Direct3D signal. No per-game rules are required; a game without one of these signals can be missed. See [the EC2-CW investigation](docs/zowie-ec-cw.md) for hardware evidence and notification design.
+
+## Other supported mice
+
+The general-purpose Rust CLI/TUI/GUI supports separate devices. It can read or set the polling rate and read battery telemetry where those vendor protocols support it. It can also watch running processes to apply app-specific rate rules.
 
 ## Status
 
@@ -51,13 +62,13 @@ Launch the native GUI:
 cargo run -- gui
 ```
 
-Install a release build for the current Windows user and open the GUI at sign-in:
+To open the general-purpose GUI at sign-in, pass `-Startup` to the Windows installer:
 
 ```powershell
 .\scripts\install-windows.ps1 -Startup
 ```
 
-The installer puts the app under `%LOCALAPPDATA%\Programs\Orpheus` and adds a Start Menu shortcut. `-Startup` enables startup for the current user; updates without this flag preserve the existing startup choice. GUI launches do not keep a console window open.
+The **Orpheus** shortcut opens `gui`; `-Startup` registers that GUI at sign-in. The ZOWIE monitor has its own sign-in option in its panel. Reinstalling preserves the existing sign-in choices.
 
 The GUI's Settings page controls Windows startup, starting minimized to the notification area, minimizing to the notification area, and closing to the notification area. Window preferences are saved in `%APPDATA%\Orpheus\gui.toml`. Startup uses the current user's Windows Run registry entry; the old Startup-folder shortcut is migrated automatically during installation or when changing the startup setting.
 
@@ -98,16 +109,6 @@ cargo run -- measure-zowie
 ```
 
 Click the measurement window and move the ZOWIE steadily until it closes. Use `--wired` for the wired mouse or `--json` for machine-readable results. This is a passive measurement of reports delivered to Windows. Automatic switching for this model is pending a verified device command; see [the ZOWIE EC-CW investigation](docs/zowie-ec-cw.md).
-
-To get manual polling-rate reminders for the EC-CW on Windows:
-
-```powershell
-cargo run -- watch-zowie
-```
-
-Connect the ER-80 receiver and leave the watcher running. It reminds you to select **1000 Hz** with the button underneath the mouse when it first detects a game in the foreground, and **125 Hz** after the last detected game closes. Alt+Tab alone does not trigger a reminder. No per-game rules are needed.
-
-The watcher mirrors each reminder in the terminal, so it is still visible there if Windows suppresses notification banners. Use `--once` for a single foreground status check without a notification, or `Ctrl+C` to stop a running watcher.
 
 Set the first supported device to a rate:
 
@@ -214,7 +215,6 @@ For devices that report battery level but not charge state, the watcher treats `
 - In active-non-charging mode, the watcher queues a target rate for sleeping or temporarily unavailable devices and retries queued changes at `pending_retry_interval_ms`.
 - Long-running TUI and watcher sessions keep the last valid rate and battery report for visible devices. If a device is still enumerated but stops answering control reads, the cached report is used for display and power policy decisions. The watcher queues writes when the current rate is cached or unknown and does not match the target, so the change is retried when the device answers again.
 - The TUI refreshes device telemetry every 1 second while focused, every 5 seconds while unfocused, and every 1 second while a user-initiated rate change is queued.
-- The long-term path is to keep this HID/control core and add a system tray UI around it later.
 
 ## License
 

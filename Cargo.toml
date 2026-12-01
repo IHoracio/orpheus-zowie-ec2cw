@@ -2,6 +2,7 @@
 name = "orpheus-input"
 version = "0.2.1"
 edition = "2024"
+default-run = "orpheus"
 description = "Mouse polling-rate monitor and switcher for high-rate HID mice."
 license = "MIT"
 repository = "https://github.com/lindestad/orpheus"
@@ -15,6 +16,10 @@ path = "src/lib.rs"
 [[bin]]
 name = "orpheus"
 path = "src/main.rs"
+
+[[bin]]
+name = "orpheus-zowie"
+path = "src/zowie_launcher.rs"
 
 [dependencies]
 anyhow = "1.0.103"
@@ -34,7 +39,7 @@ raw-window-handle = "0.6.2"
 tray-icon = { version = "0.26.0", default-features = false }
 windows-registry = "0.6.1"
 winit = { version = "0.30.13", default-features = false }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Console", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_UI_Input", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 image = { version = "0.25.10", default-features = false, features = ["png", "ico"] }

@@ -28,15 +28,15 @@ use crate::{
 };
 
 const REFRESH_INTERVAL: Duration = Duration::from_millis(1_000);
-const BG: Color32 = Color32::from_rgb(0, 0, 0);
-const SURFACE: Color32 = Color32::from_rgb(10, 10, 10);
-const SURFACE_RAISED: Color32 = Color32::from_rgb(18, 18, 18);
-const TEXT: Color32 = Color32::from_rgb(237, 237, 237);
-const MUTED: Color32 = Color32::from_rgb(161, 161, 161);
+pub(crate) const BG: Color32 = Color32::from_rgb(0, 0, 0);
+pub(crate) const SURFACE: Color32 = Color32::from_rgb(10, 10, 10);
+pub(crate) const SURFACE_RAISED: Color32 = Color32::from_rgb(18, 18, 18);
+pub(crate) const TEXT: Color32 = Color32::from_rgb(237, 237, 237);
+pub(crate) const MUTED: Color32 = Color32::from_rgb(161, 161, 161);
 const SUBTLE: Color32 = Color32::from_rgb(24, 24, 24);
-const BORDER: Color32 = Color32::from_rgb(38, 38, 38);
-const ERROR: Color32 = Color32::from_rgb(255, 69, 58);
-const ACCENT: Color32 = Color32::from_rgb(245, 158, 11);
+pub(crate) const BORDER: Color32 = Color32::from_rgb(38, 38, 38);
+pub(crate) const ERROR: Color32 = Color32::from_rgb(255, 69, 58);
+pub(crate) const ACCENT: Color32 = Color32::from_rgb(245, 158, 11);
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GuiOptions {
@@ -90,13 +90,13 @@ pub fn run_gui(gui_options: GuiOptions) -> Result<()> {
     Ok(())
 }
 
-fn app_icon() -> Result<egui::IconData> {
+pub(crate) fn app_icon() -> Result<egui::IconData> {
     eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
         .context("failed to decode app icon")
 }
 
 #[cfg(windows)]
-fn set_windows_app_id() -> Result<()> {
+pub(crate) fn set_windows_app_id() -> Result<()> {
     let app_id: Vec<u16> = "Orpheus\0".encode_utf16().collect();
     let result = unsafe {
         windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(app_id.as_ptr())
@@ -109,7 +109,7 @@ fn set_windows_app_id() -> Result<()> {
 }
 
 #[cfg(windows)]
-fn set_windows_taskbar_icon(cc: &eframe::CreationContext<'_>) {
+pub(crate) fn set_windows_taskbar_icon(cc: &eframe::CreationContext<'_>) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::{
         System::LibraryLoader::GetModuleHandleW,
@@ -138,7 +138,7 @@ fn set_windows_taskbar_icon(cc: &eframe::CreationContext<'_>) {
     }
 }
 
-fn gui_wgpu_options(options: GuiOptions) -> WgpuConfiguration {
+pub(crate) fn gui_wgpu_options(options: GuiOptions) -> WgpuConfiguration {
     let mut wgpu_options = WgpuConfiguration::default().with_surface_config(SurfaceConfig {
         present_mode: wgpu::PresentMode::AutoVsync,
         ..SurfaceConfig::LOW_LATENCY
@@ -257,7 +257,9 @@ impl OrpheusGui {
             request.attach(cc.egui_ctx.clone());
         }
         #[cfg(windows)]
-        let tray = match app_icon().and_then(|icon| Tray::new(cc.egui_ctx.clone(), icon)) {
+        let tray = match app_icon()
+            .and_then(|icon| Tray::new(cc.egui_ctx.clone(), icon, "Orpheus", true))
+        {
             Ok(tray) => Some(tray),
             Err(err) => {
                 settings_error = Some(format!("Notification area unavailable: {err:#}"));
@@ -917,7 +919,7 @@ fn error_line(ui: &mut egui::Ui, label: &str, message: &str) {
         });
 }
 
-fn geist_button(label: &str) -> Button<'_> {
+pub(crate) fn geist_button(label: &str) -> Button<'_> {
     Button::new(RichText::new(label).strong().color(TEXT))
         .fill(SURFACE)
         .stroke(Stroke::new(1.0, BORDER))
@@ -973,7 +975,7 @@ fn refresh_text(last_refresh: Option<Instant>) -> String {
     }
 }
 
-fn install_geist_fonts(ctx: &egui::Context) {
+pub(crate) fn install_geist_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     fonts.font_data.insert(
         "geist".to_string(),
@@ -1002,7 +1004,7 @@ fn install_geist_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-fn install_geist_style(ctx: &egui::Context) {
+pub(crate) fn install_geist_style(ctx: &egui::Context) {
     ctx.set_theme(Theme::Dark);
     let mut style = (*ctx.style_of(Theme::Dark)).clone();
     style.visuals = Visuals::dark();

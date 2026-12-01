@@ -13,15 +13,6 @@ use orpheus::{
 };
 use serde::Serialize;
 
-#[cfg(windows)]
-mod game_detection;
-#[cfg(windows)]
-mod zowie_notification;
-#[cfg(windows)]
-mod zowie_rate;
-#[cfg(windows)]
-mod zowie_watch;
-
 #[derive(Debug, Parser)]
 #[command(name = "orpheus")]
 #[command(about = "Monitor and switch mouse polling rates")]
@@ -65,12 +56,15 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Remind you to change the ZOWIE EC-CW polling rate when a game starts or closes.
+    /// Open the ZOWIE EC2-CW manual polling-rate reminder panel.
     #[cfg(windows)]
     WatchZowie {
         /// Report the current foreground-game status without showing a notification.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "background")]
         once: bool,
+        /// Start with the panel in the notification area (or minimized if unavailable).
+        #[arg(long)]
+        background: bool,
     },
     /// Set the first supported device to a polling rate, e.g. 1000 or 8k.
     Set { rate: String },
@@ -133,7 +127,7 @@ fn main() -> Result<()> {
         Command::Diagnose { json } => diagnose_devices(json),
         #[cfg(windows)]
         Command::MeasureZowie { wired, json } => {
-            let result = zowie_rate::measure(wired)?;
+            let result = orpheus::zowie_rate::measure(wired)?;
             if json {
                 write_json(&result)?;
             } else {
@@ -150,7 +144,13 @@ fn main() -> Result<()> {
             Ok(())
         }
         #[cfg(windows)]
-        Command::WatchZowie { once } => zowie_watch::run(once),
+        Command::WatchZowie { once, background } => {
+            if once {
+                orpheus::zowie_gui::print_status()
+            } else {
+                orpheus::zowie_gui::run(background)
+            }
+        }
         Command::Set { rate } => set_rate(&rate),
         Command::Dpi { value, interface } => set_dpi(value, interface),
         Command::Report8 {

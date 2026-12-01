@@ -52,18 +52,35 @@ mod windows {
 
     impl Instance {
         pub fn acquire() -> Result<Option<Self>> {
+            Self::acquire_named("Local\\Orpheus.Gui", "Orpheus.Open", "Orpheus", true)
+        }
+
+        pub fn acquire_named(
+            mutex_name: &str,
+            open_message: &str,
+            window_title: &str,
+            restore_existing: bool,
+        ) -> Result<Option<Self>> {
             use windows_sys::Win32::{
                 Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError},
                 System::Threading::CreateMutexW,
-                UI::WindowsAndMessaging::{FindWindowW, PostMessageW, RegisterWindowMessageW},
+                UI::WindowsAndMessaging::{
+                    AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW,
+                    RegisterWindowMessageW,
+                },
             };
-            let name: Vec<u16> = "Local\\Orpheus.Gui\0".encode_utf16().collect();
-            let message_name: Vec<u16> = "Orpheus.Open\0".encode_utf16().collect();
+            let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<_>>();
+            let name = wide(mutex_name);
+            let message_name = wide(open_message);
             // Keep the mutex handle for the entire GUI lifetime, including while hidden.
             unsafe {
                 let handle = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-                anyhow::ensure!(!handle.is_null(), "failed to create app instance mutex");
                 let exists = GetLastError() == ERROR_ALREADY_EXISTS;
+                anyhow::ensure!(!handle.is_null(), "failed to create app instance mutex");
+                if exists && !restore_existing {
+                    CloseHandle(handle);
+                    return Ok(None);
+                }
                 let message = RegisterWindowMessageW(message_name.as_ptr());
                 if message == 0 {
                     CloseHandle(handle);
@@ -71,10 +88,15 @@ mod windows {
                 }
                 if exists {
                     CloseHandle(handle);
-                    let title: Vec<u16> = "Orpheus\0".encode_utf16().collect();
+                    let title = wide(window_title);
                     for _ in 0..30 {
                         let window = FindWindowW(std::ptr::null(), title.as_ptr());
                         if !window.is_null() {
+                            let mut pid = 0;
+                            GetWindowThreadProcessId(window, &mut pid);
+                            if pid != 0 {
+                                AllowSetForegroundWindow(pid);
+                            }
                             anyhow::ensure!(
                                 PostMessageW(window, message, 0, 0) != 0,
                                 "failed to restore running app"
@@ -129,33 +151,42 @@ mod windows {
     }
 
     pub struct Tray {
-        _icon: TrayIcon,
+        icon: TrayIcon,
         actions: Receiver<TrayAction>,
     }
 
     impl Tray {
-        pub fn new(ctx: egui::Context, icon: egui::IconData) -> Result<Self> {
+        pub fn new(
+            ctx: egui::Context,
+            icon: egui::IconData,
+            name: &str,
+            with_settings: bool,
+        ) -> Result<Self> {
             let menu = Menu::new();
-            let open = MenuItem::new("Open Orpheus", true, None);
-            let settings = MenuItem::new("Settings", true, None);
-            let quit = MenuItem::new("Quit Orpheus", true, None);
-            menu.append_items(&[&open, &settings, &PredefinedMenuItem::separator(), &quit])?;
+            let open = MenuItem::new(format!("Open {name}"), true, None);
+            let settings = with_settings.then(|| MenuItem::new("Settings", true, None));
+            let quit = MenuItem::new(format!("Quit {name}"), true, None);
+            menu.append(&open)?;
+            if let Some(settings) = &settings {
+                menu.append(settings)?;
+            }
+            menu.append_items(&[&PredefinedMenuItem::separator(), &quit])?;
             let icon = TrayIconBuilder::new()
-                .with_tooltip("Orpheus")
+                .with_tooltip(name)
                 .with_icon(Icon::from_rgba(icon.rgba, icon.width, icon.height)?)
                 .with_menu(Box::new(menu))
                 .with_menu_on_left_click(false)
                 .build()?;
             let (tx, actions) = mpsc::channel();
             let open_id = open.id().clone();
-            let settings_id = settings.id().clone();
+            let settings_id = settings.map(|item| item.id().clone());
             let quit_id = quit.id().clone();
             let menu_ctx = ctx.clone();
             let menu_tx = tx.clone();
             MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
                 let action = if event.id == open_id {
                     TrayAction::Open
-                } else if event.id == settings_id {
+                } else if settings_id.as_ref() == Some(&event.id) {
                     TrayAction::Settings
                 } else if event.id == quit_id {
                     TrayAction::Quit
@@ -184,14 +215,18 @@ mod windows {
                     ctx.request_repaint();
                 }
             }));
-            Ok(Self {
-                _icon: icon,
-                actions,
-            })
+            Ok(Self { icon, actions })
         }
 
         pub fn try_action(&self) -> Option<TrayAction> {
             self.actions.try_recv().ok()
+        }
+
+        pub fn set_status(&self, tooltip: &str, icon: egui::IconData) -> Result<()> {
+            self.icon.set_tooltip(Some(tooltip))?;
+            self.icon
+                .set_icon(Some(Icon::from_rgba(icon.rgba, icon.width, icon.height)?))?;
+            Ok(())
         }
     }
 
@@ -238,6 +273,22 @@ mod windows {
             Err(err) => return Err(err).context("failed to remove legacy startup shortcut"),
         }
         Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::Instance;
+
+        #[test]
+        fn background_launch_does_not_duplicate_a_running_monitor() {
+            let mutex = format!(r"Local\Orpheus.InstanceTest.{}", std::process::id());
+            let acquire =
+                || Instance::acquire_named(&mutex, "Orpheus.InstanceTest.Open", "", false).unwrap();
+            let running = acquire().expect("first launch");
+            assert!(acquire().is_none());
+            drop(running);
+            assert!(acquire().is_some());
+        }
     }
 }
 

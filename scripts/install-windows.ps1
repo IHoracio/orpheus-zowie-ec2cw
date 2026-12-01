@@ -7,8 +7,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $sourceExe = Join-Path $repoRoot 'target\release\orpheus.exe'
+$sourceLauncher = Join-Path $repoRoot 'target\release\orpheus-zowie.exe'
 $installDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Orpheus'
 $installedExe = Join-Path $installDir 'orpheus.exe'
+$installedLauncher = Join-Path $installDir 'orpheus-zowie.exe'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $legacyStartup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Orpheus.lnk'
 $existingStartup = Get-ItemProperty -LiteralPath $runKey -Name Orpheus -ErrorAction SilentlyContinue
@@ -27,18 +29,21 @@ if (-not $NoBuild) {
     }
 }
 
-if (-not (Test-Path -LiteralPath $sourceExe -PathType Leaf)) {
-    throw "Release executable not found: $sourceExe"
+foreach ($binary in @($sourceExe, $sourceLauncher)) {
+    if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
+        throw "Release executable not found: $binary"
+    }
 }
 
-$running = Get-Process -Name orpheus -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -eq $installedExe }
+$running = Get-Process -Name orpheus, orpheus-zowie -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -in @($installedExe, $installedLauncher) }
 if ($running) {
     throw 'Quit the installed Orpheus app before updating it.'
 }
 
 New-Item -ItemType Directory -Path $installDir -Force | Out-Null
 Copy-Item -LiteralPath $sourceExe -Destination $installedExe -Force
+Copy-Item -LiteralPath $sourceLauncher -Destination $installedLauncher -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $installDir -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'assets\icon-LICENSE.txt') -Destination $installDir -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'assets\fonts\OFL.txt') -Destination (Join-Path $installDir 'Geist-OFL.txt') -Force
@@ -54,6 +59,13 @@ foreach ($folder in $shortcutFolders) {
     $shortcut.IconLocation = "$installedExe,0"
     $shortcut.WindowStyle = 1
     $shortcut.Save()
+
+    $zowie = $shell.CreateShortcut((Join-Path $folder 'Orpheus - ZOWIE EC2-CW.lnk'))
+    $zowie.TargetPath = $installedLauncher
+    $zowie.WorkingDirectory = $installDir
+    $zowie.Description = 'Manual polling-rate reminders for the ZOWIE EC2-CW'
+    $zowie.IconLocation = "$installedLauncher,0"
+    $zowie.Save()
 }
 
 if ($enableStartup) {
