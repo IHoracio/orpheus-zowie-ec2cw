@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$Startup,
+    [switch]$NoZowieStartup,
     [switch]$NoBuild
 )
 
@@ -76,7 +77,24 @@ if ($enableStartup) {
     }
 }
 
+# The ZOWIE reminder monitor starts hidden in the tray at every sign-in unless opted out.
+$zowieRunValue = 'Orpheus ZOWIE'
+if ($NoZowieStartup) {
+    Remove-ItemProperty -LiteralPath $runKey -Name $zowieRunValue -ErrorAction SilentlyContinue
+}
+else {
+    $zowieCommand = "`"$installedLauncher`" --background"
+    if ($zowieCommand.Length -gt 260) {
+        throw 'The installed launcher path is too long for Windows sign-in startup.'
+    }
+    New-Item -Path $runKey -Force | Out-Null
+    New-ItemProperty -LiteralPath $runKey -Name $zowieRunValue -PropertyType String -Value $zowieCommand -Force | Out-Null
+}
+
 Write-Output "Installed Orpheus to $installedExe"
 if ($enableStartup) {
     Write-Output 'Orpheus will open at Windows sign-in for the current user.'
+}
+if (-not $NoZowieStartup) {
+    Write-Output 'The ZOWIE reminder monitor will start in the tray at Windows sign-in.'
 }

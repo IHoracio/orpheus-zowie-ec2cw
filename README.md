@@ -14,7 +14,7 @@ From the repository in PowerShell:
 .\scripts\install-windows.ps1
 ```
 
-The script builds and installs both executables under `%LOCALAPPDATA%\Programs\Orpheus` for the current user. Use `-NoBuild` if both release executables are already in `target\release`. Open **Orpheus - ZOWIE EC2-CW** in Start. The installed launcher opens the monitor without Cargo or a console. To test a development build, use `cargo run -- watch-zowie`; `watch-zowie --once` prints a foreground and receiver snapshot without starting the app.
+The script builds and installs both executables under `%LOCALAPPDATA%\Programs\Orpheus` for the current user. It also registers the ZOWIE monitor to start hidden in the notification area at every Windows sign-in, so game reminders work without opening anything; pass `-NoZowieStartup` to skip or remove that entry. Use `-NoBuild` if both release executables are already in `target\release`. Open **Orpheus - ZOWIE EC2-CW** in Start. The installed launcher opens the monitor without Cargo or a console. To test a development build, use `cargo run -- watch-zowie`; `watch-zowie --once` prints a foreground and receiver snapshot without starting the app.
 
 ### Use and test the reminders
 
@@ -68,7 +68,7 @@ To open the general-purpose GUI at sign-in, pass `-Startup` to the Windows insta
 .\scripts\install-windows.ps1 -Startup
 ```
 
-The **Orpheus** shortcut opens `gui`; `-Startup` registers that GUI at sign-in. The ZOWIE monitor has its own sign-in option in its panel. Reinstalling preserves the existing sign-in choices.
+The **Orpheus** shortcut opens `gui`; `-Startup` registers that GUI at sign-in. The ZOWIE monitor has its own sign-in option in its panel; the installer turns it on by default and re-registers it on every run unless `-NoZowieStartup` is passed. The GUI's sign-in choice is preserved on reinstall.
 
 The GUI's Settings page controls Windows startup, starting minimized to the notification area, minimizing to the notification area, and closing to the notification area. Window preferences are saved in `%APPDATA%\Orpheus\gui.toml`. Startup uses the current user's Windows Run registry entry; the old Startup-folder shortcut is migrated automatically during installation or when changing the startup setting.
 
